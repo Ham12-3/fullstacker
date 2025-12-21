@@ -54,6 +54,7 @@ export function WorkspaceClient({ project, latestVersion, versions }: WorkspaceC
           currentCode: currentFiles["index.html"],
           changeRequest,
           brandSettings: project.brandSettings,
+          projectId: project.id, // Pass projectId for S3 upload
         }),
       });
 
@@ -125,6 +126,7 @@ export function WorkspaceClient({ project, latestVersion, versions }: WorkspaceC
         <PreviewPanel
           projectName={project.name}
           htmlContent={currentFiles["index.html"]}
+          isGenerating={isGenerating}
         />
 
         {/* Right - Files Panel */}

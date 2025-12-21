@@ -43,36 +43,54 @@ export default function NewProjectPage() {
     }
 
     setError(null);
+    setCurrentStep(4); // Show we're on Generate step
     startTransition(async () => {
-      // Create project with prompt and settings
-      const res = await fetch("/api/projects", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name: generateProjectName(prompt),
-          description: prompt,
-          tags: selectedTags,
-          brandSettings: {
-            accentColor,
-            font,
-            tone,
-            includeContactForm,
-          },
-        }),
-      });
+      try {
+        // Create project with prompt and settings
+        const res = await fetch("/api/projects", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: generateProjectName(prompt),
+            description: prompt,
+            tags: selectedTags,
+            brandSettings: {
+              accentColor,
+              font,
+              tone,
+              includeContactForm,
+            },
+          }),
+        });
 
-      const json = (await res.json().catch(() => null)) as
-        | { project?: { id: string } }
-        | { error?: string }
-        | null;
+        const json = (await res.json().catch(() => null)) as
+          | { project?: { id: string }; warning?: string; error?: string }
+          | null;
 
-      if (!res.ok) {
-        setError((json as { error?: string } | null)?.error ?? "Failed to create project");
-        return;
+        if (!res.ok) {
+          const errorMsg = json?.error ?? "Failed to create project";
+          console.error("Project creation failed:", errorMsg);
+          setError(errorMsg);
+          setCurrentStep(1);
+          return;
+        }
+
+        // Show warning if generation failed but project was created
+        if (json?.warning) {
+          console.warn("Project warning:", json.warning);
+        }
+
+        const id = json?.project?.id;
+        if (id) {
+          router.push(`/projects/${id}/workspace`);
+        } else {
+          router.push("/projects");
+        }
+      } catch (err) {
+        console.error("Request failed:", err);
+        setError("Network error. Please check your connection and try again.");
+        setCurrentStep(1);
       }
-
-      const id = (json as { project?: { id: string } } | null)?.project?.id;
-      router.push(id ? `/projects/${id}/workspace` : "/projects");
     });
   };
 

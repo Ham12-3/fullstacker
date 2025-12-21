@@ -1,9 +1,18 @@
-import { getCurrentOrgId, getCurrentUserId } from "@/lib/context";
+import { redirect } from "next/navigation";
+import { getCurrentOrgId, getCurrentUserId, getCurrentUser } from "@/lib/context";
 import { getMembership, listOrgsForUser } from "@/lib/store";
 import { Sidebar } from "./_components/sidebar";
+import { UserDropdown } from "./_components/user-dropdown";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const userId = await getCurrentUserId();
+
+  // Redirect to sign-in if not authenticated
+  if (!userId) {
+    redirect("/sign-in");
+  }
+
+  const user = await getCurrentUser();
   const orgs = userId ? listOrgsForUser(userId) : [];
   const currentOrgId = await getCurrentOrgId();
   const currentOrg = orgs.find((o) => o.id === currentOrgId);
@@ -52,10 +61,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 />
               </svg>
             </button>
-            {/* User avatar */}
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2563eb] text-sm font-medium text-white">
-              W
-            </div>
+            {/* User dropdown */}
+            <UserDropdown
+              user={user ? { name: user.name, email: user.email } : null}
+              orgName={currentOrg?.name}
+            />
           </div>
         </header>
 

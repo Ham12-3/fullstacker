@@ -41,13 +41,7 @@ export default function ProjectsPage() {
       .then((r) => r.json())
       .then((json: { projects?: Project[] }) => {
         if (!alive) return;
-        // Add some demo projects if none exist
-        const existingProjects = json.projects ?? [];
-        if (existingProjects.length === 0) {
-          setProjects(demoProjects);
-        } else {
-          setProjects(existingProjects);
-        }
+        setProjects(json.projects ?? []);
       })
       .finally(() => {
         if (!alive) return;
@@ -125,14 +119,34 @@ export default function ProjectsPage() {
             ))}
           </div>
         ) : (
-          <div className="mt-6 rounded-xl border border-[#e2e8f0] bg-white p-8 text-center">
-            <p className="text-sm text-[#64748b]">
+          <div className="mt-6 rounded-xl border border-[#e2e8f0] bg-white p-12 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#eff6ff]">
+              <svg className="h-8 w-8 text-[#2563eb]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+            </div>
+            <h3 className="mt-4 text-lg font-semibold text-[#1e293b]">
               {activeTab === "favourites"
-                ? "No favourite projects yet."
+                ? "No favourite projects"
                 : activeTab === "archived"
-                  ? "No archived projects."
-                  : "No projects yet. Create your first project to get started."}
+                  ? "No archived projects"
+                  : "Create your first project"}
+            </h3>
+            <p className="mt-2 text-sm text-[#64748b]">
+              {activeTab === "favourites"
+                ? "Mark projects as favourites to see them here."
+                : activeTab === "archived"
+                  ? "Archived projects will appear here."
+                  : "Describe the website you want and AI will build it for you."}
             </p>
+            {activeTab === "all" && (
+              <Link
+                href="/projects/new"
+                className="mt-6 inline-flex h-10 items-center rounded-lg bg-[#2563eb] px-6 text-sm font-medium text-white transition-colors hover:bg-[#1d4ed8]"
+              >
+                New project
+              </Link>
+            )}
           </div>
         )}
       </div>
@@ -146,67 +160,3 @@ export default function ProjectsPage() {
     </div>
   );
 }
-
-// Demo projects for display
-const demoProjects: Project[] = [
-  {
-    id: "1",
-    name: "Landing Page Revamp",
-    description: "Updated design for the main landing page",
-    tags: ["marketing", "redesign"],
-    isFavourite: true,
-    isArchived: false,
-    updatedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-    status: "draft",
-  },
-  {
-    id: "2",
-    name: "E-commerce Store",
-    description: "Full online store with checkout",
-    tags: ["ecommerce", "payments"],
-    isFavourite: false,
-    isArchived: false,
-    updatedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    status: "published",
-  },
-  {
-    id: "3",
-    name: "Sales Funnels",
-    description: "Lead generation funnels",
-    tags: ["marketing", "leads"],
-    isFavourite: false,
-    isArchived: false,
-    updatedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-    status: "draft",
-  },
-  {
-    id: "4",
-    name: "Product Launch",
-    description: "New product announcement page",
-    tags: ["product", "launch"],
-    isFavourite: false,
-    isArchived: false,
-    updatedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    status: "draft",
-  },
-  {
-    id: "5",
-    name: "Blog Redesign",
-    description: "Modern blog layout update",
-    tags: ["blog", "content"],
-    isFavourite: false,
-    isArchived: false,
-    updatedAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
-    status: "draft",
-  },
-  {
-    id: "6",
-    name: "Client Portal",
-    description: "Customer dashboard and portal",
-    tags: ["portal", "dashboard"],
-    isFavourite: false,
-    isArchived: false,
-    updatedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-    status: "published",
-  },
-];

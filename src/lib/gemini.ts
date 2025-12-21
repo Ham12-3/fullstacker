@@ -1,11 +1,22 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 // Initialize the Gemini client
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+const apiKey = process.env.GEMINI_API_KEY || "";
+const genAI = new GoogleGenerativeAI(apiKey);
 
 // Get the Gemini model
 export function getGeminiModel() {
-  return genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured");
+  }
+  // Use gemini-2.0-flash-exp which is the latest available model
+  // Fallback options: "gemini-1.5-pro", "gemini-pro"
+  return genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
+}
+
+// Check if Gemini is configured
+export function isGeminiConfigured(): boolean {
+  return !!process.env.GEMINI_API_KEY;
 }
 
 // System prompt for website generation

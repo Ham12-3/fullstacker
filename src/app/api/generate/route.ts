@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { generateWebsite, generateChanges } from "@/lib/gemini";
+import { uploadWebsiteFiles, isS3Configured } from "@/lib/s3";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { prompt, brandSettings, tags, mode, currentCode, changeRequest } = body;
+    const { prompt, brandSettings, tags, mode, currentCode, changeRequest, projectId } = body;
 
     // Validate API key
     if (!process.env.GEMINI_API_KEY) {
@@ -17,6 +18,23 @@ export async function POST(request: Request) {
     // Handle iterative changes
     if (mode === "change" && currentCode && changeRequest) {
       const result = await generateChanges(currentCode, changeRequest, brandSettings);
+
+      // Upload to S3 if configured and projectId is provided
+      if (projectId && isS3Configured() && result.files) {
+        try {
+          const versionId = `ver_${Date.now()}`;
+          const s3Result = await uploadWebsiteFiles(projectId, versionId, result.files);
+          return NextResponse.json({
+            ...result,
+            s3Url: s3Result.baseUrl,
+            versionId,
+          });
+        } catch (s3Error) {
+          console.error("S3 upload failed:", s3Error);
+          // Return result without S3 URL if upload fails
+        }
+      }
+
       return NextResponse.json(result);
     }
 
