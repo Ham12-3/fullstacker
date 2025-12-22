@@ -19,14 +19,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const role = currentOrgId && userId ? getMembership(userId, currentOrgId)?.role : undefined;
 
   return (
-    <div className="flex min-h-screen bg-[#f8fafc]">
+    <div className="guide-lines-dotted flex min-h-screen bg-[#f8fafc]">
       {/* Left Sidebar */}
       <Sidebar currentOrgId={currentOrgId ?? undefined} orgName={currentOrg?.name} />
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col">
         {/* Header */}
-        <header className="flex h-14 items-center justify-between border-b border-[#e2e8f0] bg-white px-6">
+        <header className="flex h-14 items-center justify-between border-b border-[#e2e8f0] bg-white/80 backdrop-blur-sm px-6">
           <div className="flex flex-1 items-center gap-4">
             <div className="relative max-w-md flex-1">
               <svg
@@ -70,7 +70,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-auto">{children}</main>
+        <main className="flex-1 overflow-auto content-guide-lines">{children}</main>
       </div>
     </div>
   );

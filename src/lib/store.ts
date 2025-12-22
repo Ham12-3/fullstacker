@@ -1,3 +1,5 @@
+import { db } from "./db";
+
 export type Role = "OWNER" | "ADMIN" | "EDITOR" | "VIEWER";
 
 export type User = {
@@ -72,16 +74,7 @@ export type Session = {
   mfaVerified: boolean;
 };
 
-type Store = {
-  users: User[];
-  sessions: Session[];
-  organisations: Organisation[];
-  memberships: Membership[];
-  projects: Project[];
-  projectVersions: ProjectVersion[];
-  auditEvents: AuditEvent[];
-};
-
+// Helper functions
 function nowIso() {
   return new Date().toISOString();
 }
@@ -90,185 +83,288 @@ function createId(prefix: string) {
   return `${prefix}_${Math.random().toString(16).slice(2)}${Date.now().toString(16)}`;
 }
 
-const initialStore: Store = {
-  users: [
-    {
-      id: "user_demo",
-      email: "demo@fullstacker.dev",
-      name: "Demo User",
-      passwordSalt: "G9V/6jbiRZyBv1HV8wQw8A==",
-      passwordHash: "60lq8p8w4G9d75Z0e+MbpO5OC6UEIN3bIM8sSggUBTt59nrdvS3sP8KYpoD6GvTS6twCbfuf0USLeQOaIYUp5g==",
-    },
-    {
-      id: "user_editor",
-      email: "editor@client.dev",
-      name: "Client Editor",
-      passwordSalt: "fTfV0f5L2lXFFr8cSg9xqQ==",
-      passwordHash: "wSvh+SvVIdVVp1/7C3aU2xg7JkuqgJXcQsUKbKG0TjSDZ39m+emP7U6rBmb5TqvucI0FsRGrlN2FNYapm8ApbQ==",
-    },
-    {
-      id: "user_admin",
-      email: "admin@acme.dev",
-      name: "Acme Admin",
-      passwordSalt: "b8KpP4wh6xjv8yepQKcLPg==",
-      passwordHash: "SGbN2B4Cis0xH3F6V7dR2lIKHFPCGqQFZ0VYRAkqk5PRjQCDPF0sl1YQup8RQfC0Z7qMziH7zE3I4Z0xj7vIrw==",
-    },
-  ],
-  sessions: [],
-  organisations: [
-    { id: "org_acme", name: "Acme Corp", slug: "acme" },
-    { id: "org_studio", name: "Studio Partners", slug: "studio-partners" },
-  ],
-  memberships: [
-    { userId: "user_demo", organisationId: "org_acme", role: "OWNER" },
-    { userId: "user_demo", organisationId: "org_studio", role: "EDITOR" },
-    { userId: "user_editor", organisationId: "org_acme", role: "EDITOR" },
-    { userId: "user_admin", organisationId: "org_acme", role: "ADMIN" },
-  ],
-  projects: [
-    {
-      id: "prj_storefront",
-      organisationId: "org_acme",
-      name: "Storefront Revamp",
-      description: "A new marketing site + checkout flow",
-      tags: ["nextjs", "tailwind"],
-      folder: "Client Work",
-      isFavourite: true,
-      isArchived: false,
-      updatedAt: nowIso(),
-    },
-    {
-      id: "prj_internal",
-      organisationId: "org_acme",
-      name: "Internal Dashboard",
-      description: "Ops and reporting for customer success",
-      tags: ["react", "charts"],
-      folder: "Internal",
-      isFavourite: false,
-      isArchived: false,
-      updatedAt: nowIso(),
-    },
-    {
-      id: "prj_portfolio",
-      organisationId: "org_studio",
-      name: "Portfolio Generator",
-      description: "Generate a portfolio from a prompt",
-      tags: ["ai", "templates"],
-      isFavourite: false,
-      isArchived: false,
-      updatedAt: nowIso(),
-    },
-  ],
-  projectVersions: [],
-  auditEvents: [
-    {
-      id: "evt_1",
-      organisationId: "org_acme",
-      actorEmail: "demo@fullstacker.dev",
-      action: "project.created",
-      target: "Storefront Revamp",
-      createdAt: nowIso(),
-      ip: "127.0.0.1",
-    },
-  ],
-};
-
-function getGlobalStore(): Store {
-  const globalAny = globalThis as unknown as {
-    __FULLSTACKER_STORE__?: Store;
+// Row mappers (convert SQLite rows to TypeScript types)
+function mapUser(row: Record<string, unknown>): User {
+  return {
+    id: row.id as string,
+    email: row.email as string,
+    name: row.name as string,
+    passwordSalt: row.password_salt as string | undefined,
+    passwordHash: row.password_hash as string | undefined,
+    mfaSecret: row.mfa_secret as string | undefined,
+    mfaEnabled: row.mfa_enabled === 1,
   };
-  if (!globalAny.__FULLSTACKER_STORE__) {
-    globalAny.__FULLSTACKER_STORE__ = structuredClone(initialStore);
-  }
-  return globalAny.__FULLSTACKER_STORE__;
 }
 
-export function getStoreSnapshot(): Store {
-  return getGlobalStore();
+function mapSession(row: Record<string, unknown>): Session {
+  return {
+    id: row.id as string,
+    userId: row.user_id as string,
+    createdAt: row.created_at as string,
+    expiresAt: row.expires_at as string,
+    mfaVerified: row.mfa_verified === 1,
+  };
 }
 
-export function getUserById(userId: string) {
-  const store = getGlobalStore();
-  return store.users.find((u) => u.id === userId) ?? null;
+function mapOrganisation(row: Record<string, unknown>): Organisation {
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    slug: row.slug as string,
+  };
 }
 
-export function getUserByEmail(email: string) {
-  const store = getGlobalStore();
+function mapMembership(row: Record<string, unknown>): Membership {
+  return {
+    userId: row.user_id as string,
+    organisationId: row.organisation_id as string,
+    role: row.role as Role,
+  };
+}
+
+function mapProject(row: Record<string, unknown>): Project {
+  return {
+    id: row.id as string,
+    organisationId: row.organisation_id as string,
+    name: row.name as string,
+    description: row.description as string,
+    tags: JSON.parse((row.tags as string) || "[]"),
+    folder: row.folder as string | undefined,
+    isFavourite: row.is_favourite === 1,
+    isArchived: row.is_archived === 1,
+    updatedAt: row.updated_at as string,
+    brandSettings: row.brand_settings
+      ? JSON.parse(row.brand_settings as string)
+      : undefined,
+    currentVersionId: row.current_version_id as string | undefined,
+    status: row.status as Project["status"],
+  };
+}
+
+function mapProjectVersion(row: Record<string, unknown>): ProjectVersion {
+  return {
+    id: row.id as string,
+    projectId: row.project_id as string,
+    number: row.number as number,
+    files: JSON.parse(row.files as string),
+    prompt: row.prompt as string,
+    summary: row.summary as string,
+    createdAt: row.created_at as string,
+  };
+}
+
+function mapAuditEvent(row: Record<string, unknown>): AuditEvent {
+  return {
+    id: row.id as string,
+    organisationId: row.organisation_id as string,
+    actorEmail: row.actor_email as string,
+    action: row.action as string,
+    target: row.target as string,
+    createdAt: row.created_at as string,
+    ip: row.ip as string | undefined,
+  };
+}
+
+// User functions
+export function getUserById(userId: string): User | null {
+  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(userId) as Record<string, unknown> | undefined;
+  return row ? mapUser(row) : null;
+}
+
+export function getUserByEmail(email: string): User | null {
   const e = email.trim().toLowerCase();
   if (!e) return null;
-  return store.users.find((u) => u.email.toLowerCase() === e) ?? null;
+  const row = db.prepare("SELECT * FROM users WHERE LOWER(email) = ?").get(e) as Record<string, unknown> | undefined;
+  return row ? mapUser(row) : null;
 }
 
-export function setUserMfa(input: { userId: string; enabled: boolean; secret?: string | null }) {
-  const store = getGlobalStore();
-  const user = store.users.find((u) => u.id === input.userId);
+export function createUser(input: {
+  id?: string;
+  email: string;
+  name: string;
+  passwordSalt?: string;
+  passwordHash?: string;
+}): User {
+  const id = input.id || createId("user");
+  db.prepare(`
+    INSERT INTO users (id, email, name, password_salt, password_hash)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(id, input.email.trim().toLowerCase(), input.name.trim(), input.passwordSalt || null, input.passwordHash || null);
+
+  return getUserById(id)!;
+}
+
+export function setUserMfa(input: { userId: string; enabled: boolean; secret?: string | null }): User | null {
+  const user = getUserById(input.userId);
   if (!user) return null;
-  user.mfaEnabled = input.enabled;
-  if (input.secret !== undefined) {
-    user.mfaSecret = input.secret ?? undefined;
+
+  db.prepare(`
+    UPDATE users SET mfa_enabled = ?, mfa_secret = ? WHERE id = ?
+  `).run(input.enabled ? 1 : 0, input.secret ?? null, input.userId);
+
+  return getUserById(input.userId);
+}
+
+// Session functions
+export function createSession(input: { userId: string; ttlMs: number; mfaVerified: boolean }): Session {
+  const id = createId("sess");
+  const createdAt = nowIso();
+  const expiresAt = new Date(Date.now() + input.ttlMs).toISOString();
+
+  db.prepare(`
+    INSERT INTO sessions (id, user_id, created_at, expires_at, mfa_verified)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(id, input.userId, createdAt, expiresAt, input.mfaVerified ? 1 : 0);
+
+  return { id, userId: input.userId, createdAt, expiresAt, mfaVerified: input.mfaVerified };
+}
+
+export function getSession(sessionId: string): Session | null {
+  const row = db.prepare("SELECT * FROM sessions WHERE id = ?").get(sessionId) as Record<string, unknown> | undefined;
+  return row ? mapSession(row) : null;
+}
+
+export function deleteSession(sessionId: string): boolean {
+  const result = db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+  return result.changes > 0;
+}
+
+// Organisation functions
+export function getOrganisation(organisationId: string): Organisation | null {
+  const row = db.prepare("SELECT * FROM organisations WHERE id = ?").get(organisationId) as Record<string, unknown> | undefined;
+  return row ? mapOrganisation(row) : null;
+}
+
+export function createOrganisation(input: { id?: string; name: string; slug: string }): Organisation {
+  const id = input.id || createId("org");
+  db.prepare(`
+    INSERT INTO organisations (id, name, slug)
+    VALUES (?, ?, ?)
+  `).run(id, input.name, input.slug);
+
+  return getOrganisation(id)!;
+}
+
+export function listOrgsForUser(userId: string): Organisation[] {
+  const rows = db.prepare(`
+    SELECT o.* FROM organisations o
+    INNER JOIN memberships m ON o.id = m.organisation_id
+    WHERE m.user_id = ?
+  `).all(userId) as Record<string, unknown>[];
+
+  return rows.map(mapOrganisation);
+}
+
+// Membership functions
+export function getMembership(userId: string, organisationId: string): Membership | undefined {
+  const row = db.prepare(`
+    SELECT * FROM memberships WHERE user_id = ? AND organisation_id = ?
+  `).get(userId, organisationId) as Record<string, unknown> | undefined;
+
+  return row ? mapMembership(row) : undefined;
+}
+
+export function createMembership(input: { userId: string; organisationId: string; role: Role }): Membership {
+  db.prepare(`
+    INSERT INTO memberships (user_id, organisation_id, role)
+    VALUES (?, ?, ?)
+  `).run(input.userId, input.organisationId, input.role);
+
+  return getMembership(input.userId, input.organisationId)!;
+}
+
+export function listMembersForOrg(organisationId: string): { user: User; role: Role }[] {
+  const rows = db.prepare(`
+    SELECT u.*, m.role FROM users u
+    INNER JOIN memberships m ON u.id = m.user_id
+    WHERE m.organisation_id = ?
+    ORDER BY u.email
+  `).all(organisationId) as Record<string, unknown>[];
+
+  return rows.map((row) => ({
+    user: mapUser(row),
+    role: row.role as Role,
+  }));
+}
+
+export function setMemberRole(input: {
+  organisationId: string;
+  userId: string;
+  role: Role;
+  actorEmail: string;
+}): Membership | null {
+  const membership = getMembership(input.userId, input.organisationId);
+  if (!membership) return null;
+
+  db.prepare(`
+    UPDATE memberships SET role = ? WHERE user_id = ? AND organisation_id = ?
+  `).run(input.role, input.userId, input.organisationId);
+
+  // Create audit event
+  db.prepare(`
+    INSERT INTO audit_events (id, organisation_id, actor_email, action, target, created_at, ip)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(createId("evt"), input.organisationId, input.actorEmail, "membership.role_updated", `${input.userId}:${input.role}`, nowIso(), "127.0.0.1");
+
+  return getMembership(input.userId, input.organisationId)!;
+}
+
+export function inviteMember(input: {
+  organisationId: string;
+  email: string;
+  role: Role;
+  actorEmail: string;
+}): User | null {
+  const email = input.email.trim().toLowerCase();
+  if (!email) return null;
+
+  let user = getUserByEmail(email);
+  if (!user) {
+    user = createUser({
+      email,
+      name: email.split("@")[0] ?? "New user",
+    });
   }
+
+  const existing = getMembership(user.id, input.organisationId);
+  if (!existing) {
+    createMembership({
+      userId: user.id,
+      organisationId: input.organisationId,
+      role: input.role,
+    });
+  }
+
+  // Create audit event
+  db.prepare(`
+    INSERT INTO audit_events (id, organisation_id, actor_email, action, target, created_at, ip)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(createId("evt"), input.organisationId, input.actorEmail, "membership.invited", `${email}:${input.role}`, nowIso(), "127.0.0.1");
+
   return user;
 }
 
-export function createSession(input: { userId: string; ttlMs: number; mfaVerified: boolean }) {
-  const store = getGlobalStore();
-  const createdAt = nowIso();
-  const expiresAt = new Date(Date.now() + input.ttlMs).toISOString();
-  const session: Session = {
-    id: createId("sess"),
-    userId: input.userId,
-    createdAt,
-    expiresAt,
-    mfaVerified: input.mfaVerified,
-  };
-  store.sessions.unshift(session);
-  return session;
+// Project functions
+export function listProjects(organisationId: string): Project[] {
+  const rows = db.prepare(`
+    SELECT * FROM projects WHERE organisation_id = ?
+    ORDER BY updated_at DESC
+  `).all(organisationId) as Record<string, unknown>[];
+
+  return rows.map(mapProject);
 }
 
-export function getSession(sessionId: string) {
-  const store = getGlobalStore();
-  return store.sessions.find((s) => s.id === sessionId) ?? null;
+export function getProject(projectId: string): Project | undefined {
+  const row = db.prepare("SELECT * FROM projects WHERE id = ?").get(projectId) as Record<string, unknown> | undefined;
+  return row ? mapProject(row) : undefined;
 }
 
-export function deleteSession(sessionId: string) {
-  const store = getGlobalStore();
-  const before = store.sessions.length;
-  store.sessions = store.sessions.filter((s) => s.id !== sessionId);
-  return store.sessions.length !== before;
-}
+export function getProjectForOrg(projectId: string, organisationId: string): Project | undefined {
+  const row = db.prepare(`
+    SELECT * FROM projects WHERE id = ? AND organisation_id = ?
+  `).get(projectId, organisationId) as Record<string, unknown> | undefined;
 
-export function listOrgsForUser(userId: string) {
-  const store = getGlobalStore();
-  const orgIds = new Set(
-    store.memberships
-      .filter((m) => m.userId === userId)
-      .map((m) => m.organisationId),
-  );
-  return store.organisations.filter((o) => orgIds.has(o.id));
-}
-
-export function getMembership(userId: string, organisationId: string) {
-  const store = getGlobalStore();
-  return store.memberships.find(
-    (m) => m.userId === userId && m.organisationId === organisationId,
-  );
-}
-
-export function listProjects(organisationId: string) {
-  const store = getGlobalStore();
-  return store.projects
-    .filter((p) => p.organisationId === organisationId)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-}
-
-export function getProject(projectId: string) {
-  const store = getGlobalStore();
-  return store.projects.find((p) => p.id === projectId);
-}
-
-export function getProjectForOrg(projectId: string, organisationId: string) {
-  const store = getGlobalStore();
-  return store.projects.find((p) => p.id === projectId && p.organisationId === organisationId);
+  return row ? mapProject(row) : undefined;
 }
 
 export function createProject(input: {
@@ -277,202 +373,143 @@ export function createProject(input: {
   description?: string;
   tags?: string[];
   actorEmail: string;
-}) {
-  const store = getGlobalStore();
-  const project: Project = {
-    id: createId("prj"),
-    organisationId: input.organisationId,
-    name: input.name,
-    description: input.description ?? "",
-    tags: input.tags ?? [],
-    isFavourite: false,
-    isArchived: false,
-    updatedAt: nowIso(),
-  };
-  store.projects.unshift(project);
-  store.auditEvents.unshift({
-    id: createId("evt"),
-    organisationId: input.organisationId,
-    actorEmail: input.actorEmail,
-    action: "project.created",
-    target: project.name,
-    createdAt: nowIso(),
-    ip: "127.0.0.1",
-  });
-  return project;
-}
+}): Project {
+  const id = createId("prj");
+  const now = nowIso();
 
-export function getOrganisation(organisationId: string) {
-  const store = getGlobalStore();
-  return store.organisations.find((o) => o.id === organisationId) ?? null;
-}
+  db.prepare(`
+    INSERT INTO projects (id, organisation_id, name, description, tags, is_favourite, is_archived, updated_at, status)
+    VALUES (?, ?, ?, ?, ?, 0, 0, ?, 'draft')
+  `).run(id, input.organisationId, input.name, input.description || "", JSON.stringify(input.tags || []), now);
 
-export function listAuditEvents(organisationId: string, query?: string) {
-  const store = getGlobalStore();
-  const q = (query ?? "").trim().toLowerCase();
-  const events = store.auditEvents.filter((e) => e.organisationId === organisationId);
-  if (!q) return events;
-  return events.filter(
-    (e) =>
-      e.action.toLowerCase().includes(q) ||
-      e.target.toLowerCase().includes(q) ||
-      e.actorEmail.toLowerCase().includes(q),
-  );
-}
+  // Create audit event
+  db.prepare(`
+    INSERT INTO audit_events (id, organisation_id, actor_email, action, target, created_at, ip)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(createId("evt"), input.organisationId, input.actorEmail, "project.created", input.name, now, "127.0.0.1");
 
-export function listMembersForOrg(organisationId: string) {
-  const store = getGlobalStore();
-  const memberships = store.memberships.filter((m) => m.organisationId === organisationId);
-  return memberships
-    .map((m) => {
-      const user = store.users.find((u) => u.id === m.userId);
-      if (!user) return null;
-      return { user, role: m.role };
-    })
-    .filter((m): m is { user: User; role: Role } => Boolean(m))
-    .sort((a, b) => a.user.email.localeCompare(b.user.email));
-}
-
-export function setMemberRole(input: {
-  organisationId: string;
-  userId: string;
-  role: Role;
-  actorEmail: string;
-}) {
-  const store = getGlobalStore();
-  const membership = store.memberships.find(
-    (m) => m.organisationId === input.organisationId && m.userId === input.userId,
-  );
-  if (!membership) return null;
-  membership.role = input.role;
-  store.auditEvents.unshift({
-    id: createId("evt"),
-    organisationId: input.organisationId,
-    actorEmail: input.actorEmail,
-    action: "membership.role_updated",
-    target: `${input.userId}:${input.role}`,
-    createdAt: nowIso(),
-    ip: "127.0.0.1",
-  });
-  return membership;
-}
-
-export function inviteMember(input: {
-  organisationId: string;
-  email: string;
-  role: Role;
-  actorEmail: string;
-}) {
-  const store = getGlobalStore();
-  const email = input.email.trim().toLowerCase();
-  if (!email) return null;
-
-  let user = store.users.find((u) => u.email.toLowerCase() === email) ?? null;
-  if (!user) {
-    user = { id: createId("user"), email, name: email.split("@")[0] ?? "New user" };
-    store.users.unshift(user);
-  }
-
-  const existing = store.memberships.find(
-    (m) => m.organisationId === input.organisationId && m.userId === user.id,
-  );
-  if (!existing) {
-    store.memberships.push({
-      organisationId: input.organisationId,
-      userId: user.id,
-      role: input.role,
-    });
-  }
-
-  store.auditEvents.unshift({
-    id: createId("evt"),
-    organisationId: input.organisationId,
-    actorEmail: input.actorEmail,
-    action: "membership.invited",
-    target: `${email}:${input.role}`,
-    createdAt: nowIso(),
-    ip: "127.0.0.1",
-  });
-
-  return user;
-}
-
-export function createProjectVersion(input: {
-  projectId: string;
-  files: Record<string, string>;
-  prompt: string;
-  summary: string;
-}) {
-  const store = getGlobalStore();
-  const project = store.projects.find((p) => p.id === input.projectId);
-  if (!project) return null;
-
-  // Get the latest version number for this project
-  const existingVersions = store.projectVersions.filter(
-    (v) => v.projectId === input.projectId
-  );
-  const nextNumber = existingVersions.length + 1;
-
-  const version: ProjectVersion = {
-    id: createId("ver"),
-    projectId: input.projectId,
-    number: nextNumber,
-    files: input.files,
-    prompt: input.prompt,
-    summary: input.summary,
-    createdAt: nowIso(),
-  };
-
-  store.projectVersions.unshift(version);
-
-  // Update the project's current version and status
-  project.currentVersionId = version.id;
-  project.status = "ready";
-  project.updatedAt = nowIso();
-
-  return version;
-}
-
-export function getProjectVersions(projectId: string) {
-  const store = getGlobalStore();
-  return store.projectVersions
-    .filter((v) => v.projectId === projectId)
-    .sort((a, b) => b.number - a.number);
-}
-
-export function getProjectVersion(versionId: string) {
-  const store = getGlobalStore();
-  return store.projectVersions.find((v) => v.id === versionId) ?? null;
-}
-
-export function getLatestProjectVersion(projectId: string) {
-  const store = getGlobalStore();
-  const versions = store.projectVersions
-    .filter((v) => v.projectId === projectId)
-    .sort((a, b) => b.number - a.number);
-  return versions[0] ?? null;
+  return getProject(id)!;
 }
 
 export function updateProjectStatus(
   projectId: string,
   status: "draft" | "generating" | "ready" | "published"
-) {
-  const store = getGlobalStore();
-  const project = store.projects.find((p) => p.id === projectId);
+): Project | null {
+  const project = getProject(projectId);
   if (!project) return null;
-  project.status = status;
-  project.updatedAt = nowIso();
-  return project;
+
+  db.prepare(`
+    UPDATE projects SET status = ?, updated_at = ? WHERE id = ?
+  `).run(status, nowIso(), projectId);
+
+  return getProject(projectId)!;
 }
 
-export function updateProjectBrandSettings(
-  projectId: string,
-  brandSettings: BrandSettings
-) {
-  const store = getGlobalStore();
-  const project = store.projects.find((p) => p.id === projectId);
+export function updateProjectBrandSettings(projectId: string, brandSettings: BrandSettings): Project | null {
+  const project = getProject(projectId);
   if (!project) return null;
-  project.brandSettings = brandSettings;
-  project.updatedAt = nowIso();
-  return project;
+
+  db.prepare(`
+    UPDATE projects SET brand_settings = ?, updated_at = ? WHERE id = ?
+  `).run(JSON.stringify(brandSettings), nowIso(), projectId);
+
+  return getProject(projectId)!;
 }
+
+// Project Version functions
+export function createProjectVersion(input: {
+  projectId: string;
+  files: Record<string, string>;
+  prompt: string;
+  summary: string;
+}): ProjectVersion | null {
+  const project = getProject(input.projectId);
+  if (!project) return null;
+
+  // Get the next version number
+  const countRow = db.prepare(`
+    SELECT COUNT(*) as count FROM project_versions WHERE project_id = ?
+  `).get(input.projectId) as { count: number };
+  const nextNumber = countRow.count + 1;
+
+  const id = createId("ver");
+  const now = nowIso();
+
+  db.prepare(`
+    INSERT INTO project_versions (id, project_id, number, files, prompt, summary, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(id, input.projectId, nextNumber, JSON.stringify(input.files), input.prompt, input.summary, now);
+
+  // Update the project's current version and status
+  db.prepare(`
+    UPDATE projects SET current_version_id = ?, status = 'ready', updated_at = ? WHERE id = ?
+  `).run(id, now, input.projectId);
+
+  return getProjectVersion(id);
+}
+
+export function getProjectVersions(projectId: string): ProjectVersion[] {
+  const rows = db.prepare(`
+    SELECT * FROM project_versions WHERE project_id = ?
+    ORDER BY number DESC
+  `).all(projectId) as Record<string, unknown>[];
+
+  return rows.map(mapProjectVersion);
+}
+
+export function getProjectVersion(versionId: string): ProjectVersion | null {
+  const row = db.prepare("SELECT * FROM project_versions WHERE id = ?").get(versionId) as Record<string, unknown> | undefined;
+  return row ? mapProjectVersion(row) : null;
+}
+
+export function getLatestProjectVersion(projectId: string): ProjectVersion | null {
+  const row = db.prepare(`
+    SELECT * FROM project_versions WHERE project_id = ?
+    ORDER BY number DESC LIMIT 1
+  `).get(projectId) as Record<string, unknown> | undefined;
+
+  return row ? mapProjectVersion(row) : null;
+}
+
+// Audit Event functions
+export function listAuditEvents(organisationId: string, query?: string): AuditEvent[] {
+  const q = (query ?? "").trim().toLowerCase();
+
+  if (!q) {
+    const rows = db.prepare(`
+      SELECT * FROM audit_events WHERE organisation_id = ?
+      ORDER BY created_at DESC
+    `).all(organisationId) as Record<string, unknown>[];
+    return rows.map(mapAuditEvent);
+  }
+
+  const rows = db.prepare(`
+    SELECT * FROM audit_events WHERE organisation_id = ?
+    AND (LOWER(action) LIKE ? OR LOWER(target) LIKE ? OR LOWER(actor_email) LIKE ?)
+    ORDER BY created_at DESC
+  `).all(organisationId, `%${q}%`, `%${q}%`, `%${q}%`) as Record<string, unknown>[];
+
+  return rows.map(mapAuditEvent);
+}
+
+export function createAuditEvent(input: {
+  organisationId: string;
+  actorEmail: string;
+  action: string;
+  target: string;
+  ip?: string;
+}): AuditEvent {
+  const id = createId("evt");
+  const now = nowIso();
+
+  db.prepare(`
+    INSERT INTO audit_events (id, organisation_id, actor_email, action, target, created_at, ip)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(id, input.organisationId, input.actorEmail, input.action, input.target, now, input.ip || null);
+
+  const row = db.prepare("SELECT * FROM audit_events WHERE id = ?").get(id) as Record<string, unknown>;
+  return mapAuditEvent(row);
+}
+
+// Legacy compatibility - getStoreSnapshot is no longer needed but we export helpers for registration
+export { createId, nowIso };

@@ -11,6 +11,7 @@ import {
 import { getRoleForOrg, hasRoleAtLeast } from "@/lib/rbac";
 import { generateWebsite } from "@/lib/gemini";
 import { uploadWebsiteFiles, isS3Configured } from "@/lib/s3";
+import { getTemplate } from "@/lib/templates";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -46,39 +47,85 @@ export async function POST(request: Request) {
     description?: string;
     tags?: string[];
     brandSettings?: BrandSettings;
+    templateId?: string;
   } | null;
 
   const name = body?.name?.trim();
   if (!name) return NextResponse.json({ error: "Name is required" }, { status: 400 });
 
+  // Check if using a template
+  const template = body?.templateId ? getTemplate(body.templateId) : null;
+
   // Create the project first
   const project = createProject({
     organisationId: orgId,
     name,
-    description: body?.description,
-    tags: Array.isArray(body?.tags) ? body?.tags : undefined,
+    description: body?.description || template?.prompt,
+    tags: Array.isArray(body?.tags) ? body?.tags : template?.tags,
     actorEmail: user.email,
   });
 
-  // Save brand settings if provided
-  if (body?.brandSettings) {
-    updateProjectBrandSettings(project.id, body.brandSettings);
+  // Save brand settings if provided (or from template)
+  const brandSettings: BrandSettings = body?.brandSettings ?? template?.brandSettings ?? {
+    accentColor: "#2563eb",
+    font: "Inter",
+    tone: "professional",
+    includeContactForm: false,
+  };
+  updateProjectBrandSettings(project.id, brandSettings);
+
+  // If using a template, use the pre-built HTML
+  if (template) {
+    try {
+      console.log("[POST /api/projects] Using template:", template.id);
+      updateProjectStatus(project.id, "generating");
+
+      // Use the template's pre-built HTML
+      const files: Record<string, string> = {
+        "index.html": template.html,
+      };
+
+      // Save the version
+      const version = createProjectVersion({
+        projectId: project.id,
+        files,
+        prompt: body?.description || template.prompt,
+        summary: `Website created from ${template.name} template`,
+      });
+      console.log("[POST /api/projects] Template version created:", version?.id);
+
+      // Upload to S3 if configured
+      if (version && isS3Configured()) {
+        try {
+          const s3Result = await uploadWebsiteFiles(
+            project.id,
+            version.id,
+            files
+          );
+          console.log("[POST /api/projects] Uploaded to S3:", s3Result.baseUrl);
+        } catch (s3Error) {
+          console.error("[POST /api/projects] S3 upload failed:", s3Error);
+        }
+      }
+
+      return NextResponse.json({ project }, { status: 201 });
+    } catch (error) {
+      console.error("[POST /api/projects] Template creation failed:", error);
+      updateProjectStatus(project.id, "draft");
+      return NextResponse.json({
+        project,
+        warning: "Project created but template application failed."
+      }, { status: 201 });
+    }
   }
 
-  // If there's a description (prompt), trigger generation
+  // If there's a description (prompt), trigger AI generation
   if (body?.description?.trim()) {
     try {
       console.log("[POST /api/projects] Starting generation for:", body.description.slice(0, 50));
 
       // Set status to generating
       updateProjectStatus(project.id, "generating");
-
-      const brandSettings: BrandSettings = body?.brandSettings ?? {
-        accentColor: "#2563eb",
-        font: "Inter",
-        tone: "professional",
-        includeContactForm: false,
-      };
 
       // Generate the website
       console.log("[POST /api/projects] Calling Gemini API...");

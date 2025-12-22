@@ -9,9 +9,9 @@ export function getGeminiModel() {
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured");
   }
-  // Use gemini-2.0-flash-exp which is the latest available model
-  // Fallback options: "gemini-1.5-pro", "gemini-pro"
-  return genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
+  // Use gemini-2.5-flash - latest stable model with best price-performance
+  // Alternatives: "gemini-2.5-pro" (best quality), "gemini-2.0-flash" (previous gen)
+  return genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 }
 
 // Check if Gemini is configured

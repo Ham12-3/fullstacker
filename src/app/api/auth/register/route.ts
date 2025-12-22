@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { createPasswordHash } from "@/lib/auth";
-import { getUserByEmail, getStoreSnapshot } from "@/lib/store";
+import {
+  getUserByEmail,
+  createUser,
+  createOrganisation,
+  createMembership,
+  createAuditEvent,
+} from "@/lib/store";
 
 export async function POST(request: Request) {
   try {
@@ -50,19 +56,11 @@ export async function POST(request: Request) {
     // Hash the password
     const { salt, hash } = createPasswordHash(password);
 
-    // Create user ID
-    const userId = `user_${Math.random().toString(16).slice(2)}${Date.now().toString(16)}`;
+    // Create org slug from user's name
+    const orgSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "workspace";
 
-    // Create org ID and slug from user's name
-    const orgSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-    const orgId = `org_${Math.random().toString(16).slice(2)}${Date.now().toString(16)}`;
-
-    // Get the store and add the user directly
-    const store = getStoreSnapshot();
-
-    // Add user
-    store.users.unshift({
-      id: userId,
+    // Create user in SQLite
+    const user = createUser({
       email: email.trim().toLowerCase(),
       name: name.trim(),
       passwordSalt: salt,
@@ -70,27 +68,24 @@ export async function POST(request: Request) {
     });
 
     // Create a default organization for the user
-    store.organisations.unshift({
-      id: orgId,
+    const org = createOrganisation({
       name: `${name.trim()}'s Workspace`,
-      slug: orgSlug || "workspace",
+      slug: orgSlug,
     });
 
     // Add membership (user is OWNER of their org)
-    store.memberships.push({
-      userId,
-      organisationId: orgId,
+    createMembership({
+      userId: user.id,
+      organisationId: org.id,
       role: "OWNER",
     });
 
     // Add audit event
-    store.auditEvents.unshift({
-      id: `evt_${Math.random().toString(16).slice(2)}${Date.now().toString(16)}`,
-      organisationId: orgId,
-      actorEmail: email.trim().toLowerCase(),
+    createAuditEvent({
+      organisationId: org.id,
+      actorEmail: user.email,
       action: "user.registered",
-      target: name.trim(),
-      createdAt: new Date().toISOString(),
+      target: user.name,
       ip: "127.0.0.1",
     });
 
@@ -98,7 +93,7 @@ export async function POST(request: Request) {
       {
         success: true,
         message: "Account created successfully",
-        userId,
+        userId: user.id,
       },
       { status: 201 }
     );

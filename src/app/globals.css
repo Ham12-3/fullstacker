@@ -34,3 +34,238 @@ body {
 .focus-ring {
   @apply outline-none ring-2 ring-primary/20 border-primary;
 }
+
+/* Premium guide lines - Vercel/Linear style */
+.guide-lines {
+  position: relative;
+}
+
+.guide-lines::before,
+.guide-lines::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.03) 10%,
+    rgba(0, 0, 0, 0.03) 90%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 50;
+}
+
+.guide-lines::before {
+  left: 280px; /* After sidebar */
+}
+
+.guide-lines::after {
+  right: 0;
+}
+
+/* Dotted grid pattern for guide lines */
+.guide-lines-dotted {
+  position: relative;
+}
+
+.guide-lines-dotted::before,
+.guide-lines-dotted::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 4px,
+    rgba(0, 0, 0, 0.08) 4px,
+    rgba(0, 0, 0, 0.08) 8px
+  );
+  pointer-events: none;
+  z-index: 50;
+}
+
+.guide-lines-dotted::before {
+  left: 280px;
+}
+
+.guide-lines-dotted::after {
+  right: 0;
+}
+
+/* Inner content guide lines */
+.content-guide-lines {
+  position: relative;
+}
+
+.content-guide-lines::before,
+.content-guide-lines::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 3px,
+    rgba(0, 0, 0, 0.04) 3px,
+    rgba(0, 0, 0, 0.04) 6px
+  );
+  pointer-events: none;
+}
+
+.content-guide-lines::before {
+  left: 24px;
+}
+
+.content-guide-lines::after {
+  right: 24px;
+}
+
+/* Grid background pattern - subtle */
+.grid-background {
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.02) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Morphing grid animation for hero section */
+.morph-grid-wrapper {
+  position: relative;
+  height: 120px;
+  width: 100%;
+}
+
+/* Box 1 - left position to top-center */
+@keyframes stackBox1 {
+  0%, 15% {
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30%;
+  }
+  35%, 65% {
+    left: 35%;
+    top: 0;
+    transform: translateY(0);
+    width: 30%;
+  }
+  85%, 100% {
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30%;
+  }
+}
+
+/* Box 2 - center position to middle-center */
+@keyframes stackBox2 {
+  0%, 15% {
+    left: 35%;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30%;
+  }
+  35%, 65% {
+    left: 35%;
+    top: 40px;
+    transform: translateY(0);
+    width: 30%;
+  }
+  85%, 100% {
+    left: 35%;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30%;
+  }
+}
+
+/* Box 3 - right position to bottom-center */
+@keyframes stackBox3 {
+  0%, 15% {
+    left: 70%;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30%;
+  }
+  35%, 65% {
+    left: 35%;
+    top: 80px;
+    transform: translateY(0);
+    width: 30%;
+  }
+  85%, 100% {
+    left: 70%;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30%;
+  }
+}
+
+.morph-box-1 {
+  position: absolute;
+  height: 32px;
+  border-radius: 8px;
+  animation: stackBox1 5s ease-in-out infinite;
+}
+
+.morph-box-2 {
+  position: absolute;
+  height: 32px;
+  border-radius: 8px;
+  animation: stackBox2 5s ease-in-out infinite;
+}
+
+.morph-box-3 {
+  position: absolute;
+  height: 32px;
+  border-radius: 8px;
+  animation: stackBox3 5s ease-in-out infinite;
+}
+
+/* Floating animation for decorative elements */
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0) rotate(12deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(15deg);
+  }
+}
+
+@keyframes floatReverse {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(10px);
+  }
+}
+
+.animate-float {
+  animation: float 4s ease-in-out infinite;
+}
+
+.animate-float-reverse {
+  animation: floatReverse 5s ease-in-out infinite;
+}
+
+/* Pulse glow animation */
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 40px rgba(16, 185, 129, 0.5);
+  }
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 3s ease-in-out infinite;
+}
